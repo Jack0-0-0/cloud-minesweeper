@@ -1,6 +1,7 @@
 # 云端多人扫雷（Cloud Shared Minesweeper）
 
 一个基于 **FastAPI + WebSocket + HTML5 Canvas + SQLite** 的轻量级云端多人实时扫雷项目。整体视觉致敬经典网页扫雷风格，支持多人实时共扫同一盘雷。
+You can try it out on http://121.199.168.61 until December 2027
 
 ## 核心特性
 
