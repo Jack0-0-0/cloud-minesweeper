@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>云端多人扫雷</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script>
+    (function () {
+      var t = localStorage.getItem("cms_theme") || "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+</head>
+<body>
+  <!-- 极简顶部条：左上角在线玩家与贡献下拉框 + 难度 + 自动标雷/夜间 -->
+  <header class="mini-topbar">
+    <div class="topbar-left">
+      <div class="dropdown-wrap" id="playersDropdownWrap">
+        <button type="button" class="dropdown-trigger" id="playersDropdownBtn" aria-expanded="false">
+          <span class="status-dot" id="connDot"></span>
+          <span id="onlineSummary">在线 1 人 · 贡献榜</span>
+          <span class="caret">▾</span>
+        </button>
+
+        <div class="dropdown-panel hidden" id="playersDropdownPanel">
+          <div class="dp-section">
+            <div class="dp-title">我的昵称</div>
+            <div class="dp-name-row">
+              <input id="nameInput" type="text" maxlength="16" placeholder="输入昵称" />
+              <button id="saveNameBtn" type="button" class="mini-btn">保存</button>
+            </div>
+          </div>
+
+          <div class="dp-section">
+            <div class="dp-title">在线玩家 &amp; 本局贡献</div>
+            <ul class="dp-list" id="playersContribList"></ul>
+          </div>
+
+          <div class="dp-section">
+            <div class="dp-title">最近动态</div>
+            <ul class="dp-events" id="eventList"></ul>
+          </div>
+
+          <div class="dp-section">
+            <div class="dp-title">历史排雷榜（前 6 名）</div>
+            <ul class="dp-list" id="rankPlayersList"></ul>
+          </div>
+        </div>
+      </div>
+
+      <span class="progress-badge" id="progressText">0%</span>
+      <span class="spectator-badge hidden" id="spectatorBadge">👁️ 观战中（满8人自动补位）</span>
+    </div>
+
+    <!-- 难度由小到大依次排列 -->
+    <div class="topbar-center">
+      <button type="button" class="preset-link" data-preset="basic" title="9×9 · 10雷">基础</button>
+      <button type="button" class="preset-link" data-preset="medium" title="16×16 · 40雷">中级</button>
+      <button type="button" class="preset-link" data-preset="expert" title="30×16 · 99雷">专家</button>
+      <button type="button" class="preset-link active" data-preset="large" title="50×30 · 250雷">大型(50×30)</button>
+      <button type="button" class="preset-link" data-preset="huge" title="80×45 · 600雷">巨图(80×45)</button>
+    </div>
+
+    <div class="topbar-right">
+      <label class="top-check" title="当数字周围未翻格数等于剩余雷数时自动插旗">
+        <input type="checkbox" id="autoFlagCheckbox" />
+        <span>自动标雷</span>
+      </label>
+      <label class="top-check">
+        <input type="checkbox" id="nightCheckbox" />
+        <span>夜间</span>
+      </label>
+    </div>
+  </header>
+
+  <!-- 浮动战况通知（踩雷/通关倒计时） -->
+  <div class="banner hidden" id="bannerBox"></div>
+
+  <!-- 纯净经典灰扫雷棋盘主体 -->
+  <main class="board-wrapper">
+    <div class="classic-casing" id="classicCasing">
+      <div class="pad classic-hud">
+        <canvas id="ledMines" class="led-canvas" width="52" height="28" title="剩余未标雷数"></canvas>
+        <button id="faceBtn" type="button" class="classic-face-btn" title="点击笑脸开始新局">
+          <canvas id="faceCanvas" width="24" height="24"></canvas>
+        </button>
+        <canvas id="ledTimer" class="led-canvas" width="52" height="28" title="本局用时（秒）"></canvas>
+      </div>
+
+      <div class="pad board-scroll" id="boardScroll" tabindex="0">
+        <canvas id="mineCanvas"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <!-- 初次打开操作提示弹窗 -->
+  <div class="modal-backdrop hidden" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="modal-box">
+      <div class="modal-head" id="welcomeTitle">💣 云端多人扫雷 · 操作说明</div>
+      <div class="modal-body">
+        <p><strong>左键翻开</strong>未知方格（每局首击必安全）</p>
+        <p><strong>右键标雷</strong>插红旗 / 取消红旗（手机端长按标雷）</p>
+        <p><strong>快捷展开</strong>：数字周围旗数匹配时，左右键点击该数字均可展开周围</p>
+        <p><strong>移动视野</strong>：鼠标滚轮上下滑动，键盘 <code>↑ ↓ ← →</code> 方向键上下左右移动</p>
+        <p><strong>共斗规则</strong>：全员共扫同一盘雷，任意一人踩雷则全盘炸裂，5 秒后自动开启新局</p>
+      </div>
+      <div class="modal-foot">
+        <label class="top-check">
+          <input type="checkbox" id="dontShowAgainCheckbox" />
+          <span>下次不再提示</span>
+        </label>
+        <button type="button" class="modal-ok-btn" id="welcomeOkBtn">开始扫雷</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 每局结束结算画面 -->
+  <div class="modal-backdrop hidden" id="roundModal" role="dialog" aria-modal="true" aria-labelledby="roundModalTitle">
+    <div class="modal-box round-modal-box">
+      <div class="modal-head" id="roundModalTitle">本局结算</div>
+      <div class="modal-body">
+        <div class="round-summary" id="roundSummary"></div>
+        <div class="dp-title">本局贡献排行</div>
+        <ul class="dp-list round-contrib-list" id="roundContribList"></ul>
+        <div class="round-next-map">
+          <div class="dp-title">预约下一局地图（倒计时结束生效）：</div>
+          <div class="next-map-pills" id="nextMapPills">
+            <button type="button" class="next-map-btn" data-preset="basic">基础</button>
+            <button type="button" class="next-map-btn" data-preset="medium">中级</button>
+            <button type="button" class="next-map-btn" data-preset="expert">专家</button>
+            <button type="button" class="next-map-btn" data-preset="large">大型(50×30)</button>
+            <button type="button" class="next-map-btn" data-preset="huge">巨图(80×45)</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="round-countdown-text" id="roundCountdownText">5 秒后自动开启新局</span>
+        <div class="round-foot-btns">
+          <button type="button" class="mini-btn" id="roundInspectBtn">查看雷区</button>
+          <button type="button" class="modal-ok-btn" id="roundNowBtn">立即开新局</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/game.js"></script>
+</body>
+</html>
